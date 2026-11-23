@@ -595,3 +595,25 @@ def test_top_utilization_header_spelling():
         assert ws.cell(row=6, column=15).value == "high"
         assert str(ws.cell(row=21, column=2).value).strip().lower().startswith("high")
         assert str(ws.cell(row=20, column=2).value).strip().lower().startswith("medium")
+
+# ---------------------------------------------------------------------------
+# Task 25: Universal border blackening - templates must have 0 theme=1 borders
+# ---------------------------------------------------------------------------
+def test_templates_have_zero_white_theme_borders():
+    from pathlib import Path
+    from openpyxl import load_workbook
+
+    root = Path(__file__).resolve().parents[1] / "config" / "templates"
+    for name in ew.WORKBOOK_NAMES:
+        wb = load_workbook(root / name)
+        count = 0
+        for ws in wb.worksheets:
+            for row in ws.iter_rows():
+                for cell in row:
+                    border = cell.border
+                    for side in (border.left, border.right, border.top, border.bottom, border.diagonal):
+                        if side is not None and side.style:
+                            color = side.color
+                            if getattr(color, "type", None) == "theme" and getattr(color, "theme", None) == 1:
+                                count += 1
+        assert count == 0, f"{name} still has {count} theme=1 (white) borders"
