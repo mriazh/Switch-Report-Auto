@@ -543,3 +543,55 @@ def test_run_all_populates_every_workbook(templates_dir, raw_dir, tmp_path):
     assert len(written) == 8
     for name in WB_NAMES:
         assert (out / name).is_file()
+
+
+# ---------------------------------------------------------------------------
+# Task 24: Rank borders, dynamic CPU/Mem checkmark coloring, typo fixes
+# ---------------------------------------------------------------------------
+
+
+def test_most_utilization_by_usage_rank_border(templates_dir, raw_dir, tmp_path):
+    out = tmp_path / "Output"
+    ew.write_workbook(
+        "Most Utilization By Usage.xlsx",
+        "05",
+        out,
+        raw_dir,
+        templates_dir=templates_dir,
+    )
+    wb = load_workbook(out / "Most Utilization By Usage.xlsx")
+    ws = wb["05"]
+    for r in range(6, 16):
+        assert ws.cell(row=r, column=1).border == ew._BLACK_BORDER
+
+
+def test_top_utilization_dynamic_fills(templates_dir, raw_dir, tmp_path):
+    out = tmp_path / "Output"
+    ew.write_workbook(
+        "Top Utilization CPU dan Memory.xlsx",
+        "05",
+        out,
+        raw_dir,
+        templates_dir=templates_dir,
+    )
+    wb = load_workbook(out / "Top Utilization CPU dan Memory.xlsx")
+    ws = wb["05"]
+    # CPU 20% -> low tick in col E(5) gets green fill; other band cells cleared.
+    assert ws.cell(row=7, column=5).fill == ew._LOW_FILL
+    assert ws.cell(row=7, column=6).fill == ew._NO_FILL
+    assert ws.cell(row=7, column=7).fill == ew._NO_FILL
+    # Memory 65% -> medium tick in col N(14) gets yellow fill; others cleared.
+    assert ws.cell(row=7, column=14).fill == ew._MEDIUM_FILL
+    assert ws.cell(row=7, column=13).fill == ew._NO_FILL
+    assert ws.cell(row=7, column=15).fill == ew._NO_FILL
+
+
+def test_top_utilization_header_spelling():
+    from pathlib import Path
+    tpl = Path(__file__).resolve().parents[1] / "config" / "templates" / "Top Utilization CPU dan Memory.xlsx"
+    wb = load_workbook(tpl)
+    for ws in wb.worksheets:
+        assert ws.cell(row=6, column=7).value == "high"
+        assert ws.cell(row=6, column=15).value == "high"
+        assert str(ws.cell(row=21, column=2).value).strip().lower().startswith("high")
+        assert str(ws.cell(row=20, column=2).value).strip().lower().startswith("medium")

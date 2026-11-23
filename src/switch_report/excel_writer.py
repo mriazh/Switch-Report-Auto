@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.styles import Border, PatternFill, Side
 
 # 8 target workbooks, in canonical order (design.md 2.4).
 WORKBOOK_NAMES: tuple[str, ...] = (
@@ -45,6 +46,15 @@ WORKBOOK_CSV_REFS: dict[str, tuple[str, ...]] = {
 # Low < 35% (strict), medium 35-65% (35 <= x <= 65), high > 65%.
 _LOW = 0.35
 _MEDIUM = 0.65
+
+# Band fill colors for Top Utilization CPU/Mem checkmarks.
+_LOW_FILL = PatternFill("solid", fgColor="FF92D050")
+_MEDIUM_FILL = PatternFill("solid", fgColor="FFFFFF00")
+_HIGH_FILL = PatternFill("solid", fgColor="FFFF0000")
+_NO_FILL = PatternFill()
+_BLACK = "FF000000"
+_BLACK_SIDE = Side(style="medium", color=_BLACK)
+_BLACK_BORDER = Border(left=_BLACK_SIDE, right=_BLACK_SIDE, top=_BLACK_SIDE, bottom=_BLACK_SIDE)
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +269,7 @@ def _w_most_usage(ws, raw_dir) -> None:
     for i, row in enumerate(rows):
         r = 6 + i
         ws.cell(row=r, column=1).value = i + 1
+        ws.cell(row=r, column=1).border = _BLACK_BORDER
         for c, h in enumerate(cols, start=2):
             ws.cell(row=r, column=c).value = clean_cell(row.get(h, ""))
 
@@ -285,11 +296,21 @@ def _w_top_cpu_mem(ws, raw_dir) -> None:
             ws.cell(row=r, column=no).value = i + 1
             ws.cell(row=r, column=dev).value = clean_cell(dev_txt)
             ws.cell(row=r, column=util).value = clean_cell(util_txt)
-            ws.cell(
-                row=r, column=_tick_columns_for_percent(frac, low_col, med_col, high_col)
-            ).value = "✓"
-
-        # CPU table has Col B(2)=No, Col C(3)=Device, Col D(4)=Utilization, Col E(5)=low, Col F(6)=medium, Col G(7)=hight, Col H(8)=Remark.
+            tick_col = _tick_columns_for_percent(frac, low_col, med_col, high_col)
+            for band_col in (low_col, med_col, high_col):
+                cell = ws.cell(row=r, column=band_col)
+                if band_col == tick_col:
+                    cell.value = "✓"
+                    if band_col == low_col:
+                        cell.fill = _LOW_FILL
+                    elif band_col == med_col:
+                        cell.fill = _MEDIUM_FILL
+                    else:
+                        cell.fill = _HIGH_FILL
+                else:
+                    cell.value = None
+                    cell.fill = _NO_FILL
+        # CPU table has Col B(2)=No, Col C(3)=Device, Col D(4)=Utilization, Col E(5)=low, Col F(6)=medium, Col G(7)=high, Col H(8)=Remark.
         _block(
             2,
             3,
@@ -301,7 +322,7 @@ def _w_top_cpu_mem(ws, raw_dir) -> None:
             c_row.get("Device", ""),
             c_row.get("Utilization", ""),
         )
-        # Memory table has Col J(10)=No, Col K(11)=Device, Col L(12)=Utilization (read from Usage or Utilization in top_memory_usage_by_device), Col M(13)=low, Col N(14)=medium, Col O(15)=hight, Col P(16)=Remark.
+        # Memory table has Col J(10)=No, Col K(11)=Device, Col L(12)=Utilization (read from Usage or Utilization in top_memory_usage_by_device), Col M(13)=low, Col N(14)=medium, Col O(15)=high, Col P(16)=Remark.
         _block(
             10,
             11,
