@@ -7,7 +7,7 @@ console otherwise (or when the API call fails). No secrets are ever logged.
 from __future__ import annotations
 
 import sys
-from typing import Optional, Sequence
+from typing import Optional, Protocol, Sequence
 
 import requests
 
@@ -56,10 +56,47 @@ def _format_message(success: bool, mode: str, target_date_str: str,
                 f"date={target_date_str} | error={error_summary}")
 
 
+def _auth_from_settings(settings: SettingsLike) -> Optional[tuple[str, str]]:
+    """Return GOWA Basic Auth credentials when notifications are enabled.
+
+    `None` means notifications are disabled (console fallback), so missing
+    credentials are irrelevant; when enabled, missing credentials fail
+    closed at request time instead of sending without auth.
+    """
+    if not settings.whatsapp_notifications_enabled:
+        return None
+    username = getattr(settings, "GOWA_AUTH_USERNAME", None)
+    password = getattr(settings, "GOWA_AUTH_PASSWORD", None)
+    if not username or not username.strip() or not password or not password.strip():
+        # Empty or whitespace-only credentials are treated as missing: fail
+        # closed with no request rather than sending unauthenticated/blank auth.
+        return None
+    # Keep the original values (validation strips, sending does not).
+    return (username, password)
+
+
 def _format_start_message(mode: str, target_date_str: str) -> str:
     """Build the START notification message in single-line format."""
     return (f"[GMF Switch Report Automation] START | mode={mode} | "
             f"date={target_date_str}")
+
+
+class SettingsLike(Protocol):
+    """Minimal settings surface the notifier needs."""
+
+    GOWA_BASE_URL: Optional[str]
+    GOWA_TARGET_JID: Optional[str]
+    GOWA_DEVICE_ID: Optional[str]
+    GOWA_TIMEOUT_SECONDS: float
+    GOWA_AUTH_USERNAME: Optional[str]
+    GOWA_AUTH_PASSWORD: Optional[str]
+
+    @property
+    def whatsapp_notifications_enabled(self) -> bool: ...
+
+
+class ConfigError(RuntimeError):
+    """Raised when GOWA is enabled but the required credentials are missing."""
 
 
 class Notifier:
@@ -68,7 +105,7 @@ class Notifier:
 
     def __init__(self, base_url: Optional[str], target_jid: Optional[str],
                  *, device_id: Optional[str] = None,
-                 timeout_seconds: float = 5.0,
+                 timeout_seconds: float = 5.0, auth: Optional[tuple[str, str]] = None,
                  mode: str = "", target_date_str: str = ""):
         self._base_url = base_url
         self._target_jid = target_jid
@@ -76,9 +113,28 @@ class Notifier:
         self._timeout = timeout_seconds
         self._mode = mode
         self._target = target_date_str
+        self._auth = auth
+
+    def _credentials(self) -> tuple[str, str]:
+        """Return Basic Auth credentials or fail before any HTTP request."""
+        if self._auth is None:
+            raise ConfigError(
+                "GOWA notifications are enabled (GOWA_BASE_URL and "
+                "GOWA_TARGET_JID) but GOWA_AUTH_USERNAME/GOWA_AUTH_PASSWORD "
+                "are not both set; refusing to send an unauthenticated request."
+            )
+        username, password = self._auth
+        if not username or not username.strip() or not password or not password.strip():
+            raise ConfigError(
+                "GOWA notifications are enabled (GOWA_BASE_URL and "
+                "GOWA_TARGET_JID) but GOWA_AUTH_USERNAME/GOWA_AUTH_PASSWORD "
+                "are empty or blank; refusing to send an unauthenticated request."
+            )
+        return self._auth
 
     # ------------------------------------------------------------------
     def _post_whatsapp(self, text: str) -> bool:
+        auth = self._credentials()
         url = f"{self._base_url.rstrip('/')}/send/message"
         headers = {}
         if self._device_id:
@@ -87,14 +143,12 @@ class Notifier:
             resp = requests.post(
                 url,
                 json={"phone": self._target_jid, "message": text},
-                headers=headers,
+                headers=headers, auth=auth,
                 timeout=self._timeout,
             )
             ok = resp.status_code in (200, 201)
             if not ok:
-                # Surface the API error text in the console fallback.
-                print(f"[notifier] GOWA post failed ({resp.status_code}): "
-                      f"{getattr(resp, 'text', '')}", file=sys.stderr)
+                print(f"[notifier] GOWA post failed ({resp.status_code})", file=sys.stderr)
             return ok
         except requests.RequestException as err:
             print(f"[notifier] GOWA post error: {err}", file=sys.stderr)
@@ -115,11 +169,17 @@ class Notifier:
             error=error,
         )
         if self._base_url and self._target_jid:
-            if self._post_whatsapp(text):
-                return True
-            # GOWA failed -> also mirror to console so the operator sees it.
-            self._print_console(text)
-            return False
+            try:
+                if self._post_whatsapp(text):
+                    return True
+                # GOWA failed -> also mirror to console so the operator sees it.
+                self._print_console(text)
+                return False
+            except ConfigError as err:
+                # Fail closed: no unauthenticated request, but the pipeline
+                # stays non-fatal and the operator gets a clear message.
+                print(f"[notifier] {err}", file=sys.stderr)
+                return False
         self._print_console(text)
         return True
 
@@ -127,10 +187,14 @@ class Notifier:
         """Send the START notification."""
         text = _format_start_message(mode=self._mode, target_date_str=self._target)
         if self._base_url and self._target_jid:
-            if self._post_whatsapp(text):
-                return True
-            self._print_console(text)
-            return False
+            try:
+                if self._post_whatsapp(text):
+                    return True
+                self._print_console(text)
+                return False
+            except ConfigError as err:
+                print(f"[notifier] {err}", file=sys.stderr)
+                return False
         self._print_console(text)
         return True
 
@@ -149,6 +213,7 @@ def notify(*, settings, success: bool, mode: str, target_date_str: str,
         target_jid=settings.GOWA_TARGET_JID,
         device_id=settings.GOWA_DEVICE_ID,
         timeout_seconds=settings.GOWA_TIMEOUT_SECONDS,
+        auth=_auth_from_settings(settings),
         mode=mode,
         target_date_str=target_date_str,
     )
@@ -163,6 +228,7 @@ def notify_start(*, settings, mode: str, target_date_str: str) -> bool:
         target_jid=settings.GOWA_TARGET_JID,
         device_id=settings.GOWA_DEVICE_ID,
         timeout_seconds=settings.GOWA_TIMEOUT_SECONDS,
+        auth=_auth_from_settings(settings),
         mode=mode,
         target_date_str=target_date_str,
     )

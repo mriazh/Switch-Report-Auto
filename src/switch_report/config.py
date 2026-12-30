@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     GOWA_BASE_URL: Optional[str] = Field(default=None)
     GOWA_TARGET_JID: Optional[str] = Field(default=None)
     GOWA_DEVICE_ID: Optional[str] = Field(default=None)
+    GOWA_AUTH_USERNAME: Optional[str] = Field(default=None)
+    GOWA_AUTH_PASSWORD: Optional[str] = Field(default=None)
     GOWA_TIMEOUT_SECONDS: float = 5.0
 
     TIMEZONE: str = "Asia/Jakarta"

@@ -106,10 +106,12 @@ All configuration is read from `.env` in the working directory
 | `GOWA_BASE_URL` | | *(empty)* | GOWA WhatsApp gateway base URL (optional) |
 | `GOWA_TARGET_JID` | | *(empty)* | WhatsApp target JID, e.g. `628123456789@s.whatsapp.net` (optional) |
 | `GOWA_DEVICE_ID` | | *(empty)* | GOWA device ID sent as `X-Device-Id` header when set (optional) |
+| `GOWA_AUTH_USERNAME` | | *(empty)* | GOWA HTTP Basic Auth username; required when notifications are enabled (optional) |
+| `GOWA_AUTH_PASSWORD` | | *(empty)* | GOWA HTTP Basic Auth password; required when notifications are enabled (optional) |
 | `GOWA_TIMEOUT_SECONDS` | | `5.0` | HTTP timeout for GOWA `/send/message` |
 | `TIMEZONE` | | `Asia/Jakarta` | Reporting timezone (WIB) |
 
-GOWA/WhatsApp is optional: leave `GOWA_BASE_URL` and `GOWA_TARGET_JID` empty for console-only notifications.
+GOWA/WhatsApp is optional: leave `GOWA_BASE_URL` and `GOWA_TARGET_JID` empty for console-only notifications. When both are set, `GOWA_AUTH_USERNAME` and `GOWA_AUTH_PASSWORD` are required; a missing credential fails closed (no HTTP request, message printed to stderr, pipeline stays non-fatal) instead of sending unauthenticated. Credentials are sent with `requests` Basic Auth and never logged.
 
 ---
 

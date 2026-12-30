@@ -18,7 +18,8 @@ OPTIONAL_ENV_KEYS = [
     "REPORT_BASE_DIR", "TEMPLATES_DIR", "TIMEZONE",
     "AIRWAVE_POLL_INTERVAL_SECONDS", "AIRWAVE_POLL_TIMEOUT_MINUTES",
     "AIRWAVE_MAX_RETRIES", "GOWA_BASE_URL", "GOWA_TARGET_JID",
-    "GOWA_DEVICE_ID", "GOWA_TIMEOUT_SECONDS",
+    "GOWA_DEVICE_ID", "GOWA_AUTH_USERNAME", "GOWA_AUTH_PASSWORD",
+    "GOWA_TIMEOUT_SECONDS",
 ]
 
 
@@ -80,6 +81,26 @@ def test_whatsapp_notifications_enabled_when_gowa_set(monkeypatch):
 def test_whatsapp_notifications_disabled_without_target(monkeypatch):
     s = _make(monkeypatch, GOWA_BASE_URL="http://gowa.local:8080")
     assert s.whatsapp_notifications_enabled is False
+
+
+def test_gowa_credentials_default_none(monkeypatch):
+    s = _make(monkeypatch)
+    assert s.GOWA_AUTH_USERNAME is None
+    assert s.GOWA_AUTH_PASSWORD is None
+
+
+def test_gowa_credentials_loaded(monkeypatch):
+    s = _make(monkeypatch, GOWA_BASE_URL="http://gowa.local:8080",
+              GOWA_TARGET_JID="628123456789@s.whatsapp.net",
+              GOWA_AUTH_USERNAME="user", GOWA_AUTH_PASSWORD="pass")
+    assert s.GOWA_AUTH_USERNAME == "user"
+    assert s.GOWA_AUTH_PASSWORD == "pass"
+
+
+def test_gowa_enabled_without_credentials(monkeypatch):
+    s = _make(monkeypatch, GOWA_BASE_URL="http://gowa.local:8080",
+              GOWA_TARGET_JID="628123456789@s.whatsapp.net")
+    assert s.whatsapp_notifications_enabled is True
 
 
 def test_timezone_default(monkeypatch):
