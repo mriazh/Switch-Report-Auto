@@ -283,7 +283,8 @@ def _w_top_cpu_mem(ws, raw_dir) -> None:
         r = 7 + i
         c_row = cpu[i] if i < len(cpu) else {}
         m_row = mem[i] if i < len(mem) else {}
-        cpu_frac = clean_cell(c_row.get("CPU Utilization %", "0%"))
+        cpu_util_raw = c_row.get("CPU Utilization %", c_row.get("Utilization", "0%"))
+        cpu_frac = clean_cell(cpu_util_raw)
         cpu_frac = cpu_frac if isinstance(cpu_frac, (int, float)) else 0.0
         # Memory CSV can have "Usage" or "Utilization"
         mem_util_raw = m_row.get("Usage", m_row.get("Utilization", "0%"))

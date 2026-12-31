@@ -154,8 +154,8 @@ def raw_dir(tmp_path: Path) -> Path:
 
     _write_csv(
         d / f"top_cpu_utilization_by_device_{ts}.csv",
-        ["Device", "Utilization", "CPU Utilization %"],
-        [[f"DEV{i:02d}", "20.00%", "20.00%"] for i in range(1, 13)],
+        ["Device", "Utilization"],
+        [[f"DEV{i:02d}", "20.00%"] for i in range(1, 13)],
     )
 
     _write_csv(
@@ -384,7 +384,7 @@ def test_most_utilization_by_usage(templates_dir, raw_dir, tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_top_utilization_checkmarks(templates_dir, raw_dir, tmp_path):
+def test_top_utilization_checkmarks_with_utilization_only_csv(templates_dir, raw_dir, tmp_path):
     out = tmp_path / "Output"
     ew.write_workbook(
         "Top Utilization CPU dan Memory.xlsx",
@@ -395,10 +395,9 @@ def test_top_utilization_checkmarks(templates_dir, raw_dir, tmp_path):
     )
     wb = load_workbook(out / "Top Utilization CPU dan Memory.xlsx")
     ws = wb["05"]
-    # CPU table: No=B(2), Device=C(3), Utilization=D(4), low=E(5), med=F(6), high=G(7), Remark=H(8).
-    # First CPU row is at row 7. CPU utilization 20.00% (frac 0.2) -> < 0.35 -> low column E(5).
+    # CPU CSV only guarantees the "Utilization" column; output percentage still maps to its fraction.
     assert ws.cell(row=7, column=4).value == 0.2
-    assert ws.cell(row=7, column=5).value == "✓"  # low tick in col E(5)
+    assert ws.cell(row=7, column=5).value == "✓"
     # Memory table: No=J(10), Device=K(11), Utilization=L(12), low=M(13), med=N(14), high=O(15), Remark=P(16).
     # Memory utilization 65.00% (frac 0.65) -> 0.35 <= frac <= 0.65 -> medium column N(14).
     assert ws.cell(row=7, column=12).value == 0.65
