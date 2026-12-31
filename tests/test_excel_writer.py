@@ -616,3 +616,60 @@ def test_templates_have_zero_white_theme_borders():
                             if getattr(color, "type", None) == "theme" and getattr(color, "theme", None) == 1:
                                 count += 1
         assert count == 0, f"{name} still has {count} theme=1 (white) borders"
+
+
+def test_top_utilization_utilization_only_header_matches_fraction_and_tick(templates_dir, raw_dir, tmp_path):
+    """Regression: CPU CSV with only ['Device','Utilization'] must still render the
+    fraction in col D and the band tick in E/F/G exactly matching the CSV value."""
+    d = tmp_path / "raw_multi"
+    d.mkdir()
+    ts = "22222"
+    # Only 'Utilization' column, no 'CPU Utilization %'. Values span all three bands.
+    _write_csv(
+        d / f"top_cpu_utilization_by_device_{ts}.csv",
+        ["Device", "Utilization"],
+        [
+            ["LOW-DEV", "20.00%"],   # low (<0.35) -> tick col E(5)
+            ["MID-DEV", "50.00%"],   # medium -> tick col F(6)
+            ["HIGH-DEV", "90.00%"],  # high (>0.65) -> tick col G(7)
+        ],
+    )
+    # Memory CSV with 'Usage' only (mirrors real archive header) to keep the block valid.
+    _write_csv(
+        d / f"top_memory_usage_by_device_{ts}.csv",
+        ["Device", "Usage"],
+        [
+            ["MEM-LOW", "10.00%"],
+            ["MEM-MID", "50.00%"],
+            ["MEM-HIGH", "90.00%"],
+        ],
+    )
+    # Reuse the fixture's CSVs for every other workbook input.
+    for src in raw_dir.glob("*.csv"):
+        if not src.name.startswith(("top_cpu_utilization_by_device_", "top_memory_usage_by_device_")):
+            shutil.copyfile(src, d / src.name)
+
+    out = tmp_path / "Output"
+    ew.write_workbook(
+        "Top Utilization CPU dan Memory.xlsx",
+        "05",
+        out,
+        d,
+        templates_dir=templates_dir,
+    )
+    wb = load_workbook(out / "Top Utilization CPU dan Memory.xlsx")
+    ws = wb["05"]
+
+    # CPU rows 7,8,9. col D(4) = fraction, low=E(5), med=F(6), high=G(7).
+    cpu_cases = [
+        (7, 0.20, 5),
+        (8, 0.50, 6),
+        (9, 0.90, 7),
+    ]
+    for row, frac, tick_col in cpu_cases:
+        assert ws.cell(row=row, column=4).value == frac, row
+        for col in (5, 6, 7):
+            expected = "✓" if col == tick_col else None
+            assert ws.cell(row=row, column=col).value == expected, (row, col)
+    # Non-active tick cells in col H(8) remark stay empty.
+    assert ws.cell(row=7, column=8).value in (None, "")
